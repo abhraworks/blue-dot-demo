@@ -1184,17 +1184,16 @@
     function updateTotal() {
       const qty = Math.max(1, Number(qtyInput.value) || 1);
       const total = currentPrice * qty;
-      const formatted = '₹' + total.toLocaleString('en-IN');
-      document.getElementById('modalTotalDisplay').textContent = formatted;
-      document.getElementById('orderTotalInput').value = formatted;
+      document.getElementById('modalTotalDisplay').textContent = '₹' + total;
+      document.getElementById('orderTotalInput').value = '₹' + total;
     }
 
     function openOrderModal(title, price) {
       currentPrice = price;
       document.getElementById('modalBookTitle').textContent = title;
-      document.getElementById('modalBookPrice').textContent = '₹' + Number(price).toLocaleString('en-IN') + ' per copy';
+      document.getElementById('modalBookPrice').textContent = '₹' + price + ' per copy';
       document.getElementById('orderBookInput').value = title;
-      document.getElementById('orderPriceInput').value = '₹' + Number(price).toLocaleString('en-IN');
+      document.getElementById('orderPriceInput').value = '₹' + price;
       qtyInput.value = 1;
       modalError.style.display = 'none';
       updateTotal();
