@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Blue Dot Publications | Book Manager</title>
+<style>
+:root{--ink:#0d2c54;--muted:#52616b;--paper:#f8f6f0;--blue:#0a58ca;--line:#e2dfd5;--serif:Georgia,"Times New Roman",serif;--sans:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);padding:28px 14px}
+.box{max-width:640px;margin:0 auto 22px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:26px;box-shadow:0 14px 34px rgba(13,44,84,.08)}
+h1{font:28px var(--serif);margin:0 0 6px}h2{font:21px var(--serif);margin:0 0 12px}
+.sub{font-size:13px;color:var(--muted);margin-bottom:18px}
+.counter{background:#e7f0fb;padding:10px 14px;border-radius:6px;font-size:13px;font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;gap:10px}
+label{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin:14px 0 6px;color:#3d4e5c}
+input,textarea{width:100%;padding:11px 12px;border:1px solid #c9d3dc;border-radius:5px;font:14px var(--sans);color:var(--ink)}
+.hint{font-size:12px;color:var(--muted);margin-top:5px}
+button{margin-top:16px;width:100%;background:var(--ink);color:#fff;border:0;padding:13px;border-radius:5px;font-weight:700;font-size:14px;cursor:pointer}
+button:hover:not(:disabled){background:var(--blue)}button:disabled{background:#9aa8b6;cursor:not-allowed}
+button.ghost{background:#fff;color:var(--ink);border:1px solid #b8c4d0}
+.msg{margin-top:14px;font-size:13px;font-weight:600;padding:10px 12px;border-radius:5px;display:none}
+.ok{background:#e8f6ee;color:#146c3e;display:block}.err{background:#fdecea;color:#b42318;display:block}
+.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.row img{width:48px;height:62px;object-fit:cover;border-radius:4px;border:1px solid var(--line);background:#f1f4f8}
+.row .t{flex:1;font-size:14px;font-weight:700}.row .t small{display:block;font-weight:500;color:var(--muted)}
+.row button{width:auto;margin:0;padding:8px 12px;font-size:12px}.row button.del{background:#b42318}
+#preview{max-height:150px;margin-top:8px;border-radius:5px;display:none}
+.check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:12px}.check input{width:auto}
+#panel{display:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Blue Dot Book Manager</h1>
+  <div class="sub">Add, edit or remove books on the live website (up to 100 books on the current plan). Changes go live in about a minute.</div>
+
+  <div id="authBox">
+    <label for="tokenInput">Access Key</label>
+    <input id="tokenInput" type="password" placeholder="Paste your access key" autocomplete="off">
+    <div class="check"><input type="checkbox" id="remember" checked><label for="remember" style="margin:0;text-transform:none;letter-spacing:0;font-weight:500">Remember on this device</label></div>
+    <button type="button" id="unlockBtn">Unlock Manager</button>
+    <div class="msg" id="authMsg"></div>
+  </div>
+
+  <div id="panel">
+    <div class="counter"><span>Catalogue Limit</span><span id="bookCountText">Loading…</span></div>
+    <button type="button" class="ghost" id="logoutBtn" style="margin-top:8px;padding:8px;font-size:12px">Lock / sign out</button>
+  </div>
+</div>
+
+<div class="box" id="formBox" style="display:none">
+  <h2 id="formTitle">Add a new book</h2>
+  <form id="bookForm">
+    <label for="bTitle">Book Name</label>
+    <input id="bTitle" required maxlength="120" placeholder="e.g., English Grammar Workbook">
+    <label for="bAuthor">Author(s)</label>
+    <input id="bAuthor" maxlength="120" value="Written by Subrata Shil">
+    <label for="bPrice">Price (₹)</label>
+    <input id="bPrice" type="number" min="1" step="1" required placeholder="e.g., 250">
+    <label for="bImage" id="imgLabel">Book Cover Photo / Thumbnail</label>
+    <input id="bImage" type="file" accept="image/*">
+    <div class="hint" id="imgHint">Any photo works — it is resized automatically into a clean thumbnail.</div>
+    <img id="preview" alt="Cover preview">
+    <label for="bMeta">Class / Category</label>
+    <input id="bMeta" maxlength="100" placeholder="e.g., Class VI · Grammar">
+    <label for="bDesc">About this book</label>
+    <textarea id="bDesc" rows="4" maxlength="600" placeholder="A short description of the book…"></textarea>
+    <button type="submit" id="saveBtn">Publish Book to Website</button>
+    <button type="button" class="ghost" id="cancelBtn" style="display:none">Cancel editing</button>
+  </form>
+  <div class="msg" id="statusMsg"></div>
+</div>
+
+<div class="box" id="listBox" style="display:none">
+  <h2>Books on the website</h2>
+  <div id="bookList"></div>
+</div>
+
+<script>
+// ---- Fill in your GitHub repository & branch details ----
+const GITHUB_OWNER = "abhraworks";
+const GITHUB_REPO  = "blue-dot-demo";
+const BRANCH       = "main";
+const MAX_BOOKS    = 100;
+// The Access Key (GitHub fine-grained token with Contents: Read and write) is entered in the form and kept in this browser.
+
+const $ = id => document.getElementById(id);
+let token = "", books = [], sha = null, editIndex = -1;
+
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function say(el, text, bad) { el.textContent = text; el.className = "msg " + (bad ? "err" : "ok"); }
+
+async function gh(path, opts = {}) {
+  return fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/${path}`, {
+    ...opts,
+    headers: {Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json"}
+  });
+}
+const b64FromText = t => { const b = new TextEncoder().encode(t); let s = ""; b.forEach(x => s += String.fromCharCode(x)); return btoa(s); };
+const textFromB64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, "")), c => c.charCodeAt(0)));
+
+async function loadBooks() {
+  const res = await gh(`contents/data/books.json?ref=${BRANCH}&t=${Date.now()}`);
+  if (res.status === 404) { books = []; sha = null; return render(); }
+  if (res.status === 401 || res.status === 403) throw new Error("Access key rejected. Check it is correct and has not expired.");
+  if (!res.ok) throw new Error("Could not load the book list from GitHub.");
+  const data = await res.json();
+  sha = data.sha;
+  const parsed = JSON.parse(textFromB64(data.content));
+  books = (Array.isArray(parsed) ? parsed : (parsed.books || [])).slice(0, MAX_BOOKS);
+  render();
+}
+
+async function saveBooks(message) {
+  const capped = books.slice(0, MAX_BOOKS);
+  const body = {message, content: b64FromText(JSON.stringify({books: capped}, null, 2)), branch: BRANCH};
+  if (sha) body.sha = sha;
+  const res = await gh("contents/data/books.json", {method: "PUT", body: JSON.stringify(body)});
+  if (res.status === 409) throw new Error("The list changed elsewhere. Please refresh the page and try again.");
+  if (!res.ok) throw new Error("Could not save changes to the website.");
+  sha = (await res.json()).content.sha;
+}
+
+function resizeToJpegBase64(file, max = 900) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+    };
+    img.onerror = () => reject(new Error("That file could not be read as an image."));
+    img.src = url;
+  });
+}
+
+async function uploadImage(file, title) {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "book";
+  const path = `images/${Date.now()}-${slug}.jpg`;
+  const res = await gh(`contents/${path}`, {method: "PUT", body: JSON.stringify({
+    message: `Add cover image: ${title}`, content: await resizeToJpegBase64(file), branch: BRANCH})});
+  if (!res.ok) throw new Error("Could not upload the cover photo.");
+  return path;
+}
+
+async function removeImage(path) {
+  if (!path || !path.startsWith("images/") || path === "images/.gitkeep") return;
+  try {
+    const r = await gh(`contents/${path}?ref=${BRANCH}`);
+    if (!r.ok) return;
+    await gh(`contents/${path}`, {method: "DELETE", body: JSON.stringify({message: `Remove image ${path}`, sha: (await r.json()).sha, branch: BRANCH})});
+  } catch (_) {}
+}
+
+function render() {
+  $("bookCountText").textContent = `${books.length} / ${MAX_BOOKS} books`;
+  const full = books.length >= MAX_BOOKS && editIndex < 0;
+  $("saveBtn").disabled = full;
+  $("saveBtn").textContent = full ? "100-Book Limit Reached — Contact to Upgrade" : (editIndex >= 0 ? "Save Changes" : "Publish Book to Website");
+  $("bookList").innerHTML = books.length ? books.map((b, i) => `
+    <div class="row"><img src="${esc(b.image)}" alt=""><div class="t">${esc(b.title)}<small>₹${esc(Number(b.price).toLocaleString("en-IN"))} · ${esc(b.meta)}</small></div>
+    <button type="button" data-edit="${i}">Edit</button><button type="button" class="del" data-del="${i}">Delete</button></div>`).join("")
+    : "<div class='hint'>No books yet.</div>";
+}
+
+function resetForm() {
+  editIndex = -1; $("bookForm").reset(); $("bAuthor").value = "Written by Subrata Shil";
+  $("formTitle").textContent = "Add a new book"; $("cancelBtn").style.display = "none";
+  $("preview").style.display = "none"; $("imgHint").textContent = "Any photo works — it is resized automatically into a clean thumbnail.";
+  render();
+}
+
+$("bImage").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (f) { $("preview").src = URL.createObjectURL(f); $("preview").style.display = "block"; }
+});
+
+$("bookList").addEventListener("click", async e => {
+  const ed = e.target.dataset.edit, dl = e.target.dataset.del;
+  if (ed !== undefined) {
+    const b = books[ed]; editIndex = Number(ed);
+    $("bTitle").value = b.title; $("bAuthor").value = b.author || ""; $("bPrice").value = b.price;
+    $("bMeta").value = b.meta || ""; $("bDesc").value = b.description || "";
+    $("formTitle").textContent = "Edit book"; $("cancelBtn").style.display = "block";
+    $("imgHint").textContent = "Leave empty to keep the current cover photo.";
+    $("preview").src = b.image; $("preview").style.display = "block";
+    render(); $("formBox").scrollIntoView({behavior: "smooth"});
+  }
+  if (dl !== undefined) {
+    const title = books[dl].title;
+    if (!confirm(`Delete "${title}" from the website?`)) return;
+    try {
+      await loadBooks();
+      const i = books.findIndex(b => b.title === title);
+      if (i < 0) throw new Error("That book was already removed.");
+      const [gone] = books.splice(i, 1);
+      await saveBooks(`Remove book: ${title}`);
+      await removeImage(gone.image);
+      resetForm(); say($("statusMsg"), `"${title}" removed. The site updates in about a minute.`);
+    } catch (err) { say($("statusMsg"), err.message, true); }
+  }
+});
+
+$("cancelBtn").addEventListener("click", resetForm);
+
+$("bookForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const st = $("statusMsg"), btn = $("saveBtn"), editing = editIndex >= 0;
+  const title = $("bTitle").value.trim(), price = Math.round(Number($("bPrice").value));
+  const file = $("bImage").files[0];
+  if (!title || !(price > 0)) return say(st, "Please enter a name and a valid price.", true);
+  if (!editing && !file) return say(st, "Please choose a cover photo.", true);
+  btn.disabled = true; btn.textContent = "Publishing…";
+  try {
+    const oldTitle = editing ? books[editIndex].title : null;
+    await loadBooks();
+    if (!editing && books.length >= MAX_BOOKS) throw new Error("Limit of 100 books reached. Contact us to upgrade.");
+    const idx = editing ? books.findIndex(b => b.title === oldTitle) : -1;
+    if (editing && idx < 0) throw new Error("That book no longer exists. Refresh the page.");
+    const entry = {
+      title, author: $("bAuthor").value.trim() || "Written by Subrata Shil",
+      meta: $("bMeta").value.trim() || "Blue Dot Publications",
+      description: $("bDesc").value.trim() || "Published by Blue Dot Publications.",
+      price, image: editing ? books[idx].image : "", ...(editing && books[idx].cropClass ? {cropClass: books[idx].cropClass} : {})
+    };
+    let oldImage = null;
+    if (file) { oldImage = editing ? entry.image : null; entry.image = await uploadImage(file, title); delete entry.cropClass; }
+    if (editing) books[idx] = entry; else books.push(entry);
+    await saveBooks(`${editing ? "Update" : "Add"} book: ${title}`);
+    if (oldImage) await removeImage(oldImage);
+    say(st, `"${title}" ${editing ? "updated" : "added"}! It goes live in about a minute.`);
+    resetForm();
+  } catch (err) { say(st, err.message, true); }
+  finally { render(); }
+});
+
+async function unlock(t, remember) {
+  token = t;
+  try {
+    await loadBooks();
+    if (remember) localStorage.setItem("bd_key", t); else localStorage.removeItem("bd_key");
+    $("authBox").style.display = "none"; $("panel").style.display = "block";
+    $("formBox").style.display = $("listBox").style.display = "block";
+  } catch (err) { say($("authMsg"), err.message, true); token = ""; localStorage.removeItem("bd_key"); }
+}
+$("unlockBtn").addEventListener("click", () => { const t = $("tokenInput").value.trim(); if (t) unlock(t, $("remember").checked); });
+$("logoutBtn").addEventListener("click", () => { localStorage.removeItem("bd_key"); location.reload(); });
+const saved = localStorage.getItem("bd_key"); if (saved) unlock(saved, true);
+</script>
+</body>
+</html>

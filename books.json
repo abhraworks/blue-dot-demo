@@ -1,0 +1,58 @@
+{
+  "books": [
+    {
+      "title": "101 Easy Essays and Other Writings",
+      "author": "Written by Subrata Shil",
+      "meta": "Classes I–IV · Writing Skills",
+      "description": "Simple, interesting, and useful essays, picture compositions, letters, stories, and comprehension exercises tailored for young learners.",
+      "price": 100,
+      "image": "books.jpeg",
+      "cropClass": "crop-7"
+    },
+    {
+      "title": "200 Paragraphs and Other Writings",
+      "author": "Written by Subrata Shil",
+      "meta": "School Writing · Comprehensive",
+      "description": "An extensive collection of model paragraphs and structured writing formats to help school students write clearly and confidently.",
+      "price": 200,
+      "image": "books.jpeg",
+      "cropClass": "crop-1"
+    },
+    {
+      "title": "50 Paraquestions for School Students",
+      "author": "Written by Subrata Shil",
+      "meta": "School Series · Book 1 & Book 2",
+      "description": "Guided paragraph-based question-and-answer practice across Book 1 and Book 2 to strengthen reading comprehension and expression.",
+      "price": 300,
+      "image": "books.jpeg",
+      "cropClass": "crop-2"
+    },
+    {
+      "title": "Pocket Grammar for Beginners",
+      "author": "Written by Subrata Shil",
+      "meta": "Foundation Grammar · Book 2",
+      "description": "A handy, easy-to-carry grammar companion explaining essential English rules and usage in clear language for beginners.",
+      "price": 400,
+      "image": "books.jpeg",
+      "cropClass": "crop-4"
+    },
+    {
+      "title": "Pocket English Guide for Class XI",
+      "author": "Subrata Shil & Priyanka Mallik",
+      "meta": "Class XI · Semester 1 · New Syllabus",
+      "description": "Compact, exam-ready Class XI Semester 1 guide covering the updated syllabus with concise notes and practice support.",
+      "price": 500,
+      "image": "books.jpeg",
+      "cropClass": "crop-5"
+    },
+    {
+      "title": "English Guru (Class XI · Sem II)",
+      "author": "Subrata Shil & Priyanka Mallik",
+      "meta": "Class XI · Semester II",
+      "description": "Complete Semester II English companion featuring text explanations, literary context, and exam-oriented preparation for Class XI.",
+      "price": 600,
+      "image": "books.jpeg",
+      "cropClass": "crop-6"
+    }
+  ]
+}
