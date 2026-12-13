@@ -33,18 +33,27 @@ button.ghost{background:#fff;color:var(--ink);border:1px solid #b8c4d0}
 <body>
 <div class="box">
   <h1>Blue Dot Book Manager</h1>
-  <div class="sub">Add, edit or remove books on the live website (up to 100 books on the current plan). Changes go live in about a minute.</div>
+  <div class="sub">Add, edit or remove books on the live website. Changes go live in about a minute.</div>
 
   <div id="authBox">
-    <label for="tokenInput">Access Key</label>
-    <input id="tokenInput" type="password" placeholder="Paste your access key" autocomplete="off">
-    <div class="check"><input type="checkbox" id="remember" checked><label for="remember" style="margin:0;text-transform:none;letter-spacing:0;font-weight:500">Remember on this device</label></div>
+    <div id="newKeyFields">
+      <label for="tokenInput">Access Key</label>
+      <input id="tokenInput" type="password" placeholder="Paste your access key" autocomplete="off">
+      <label for="newPass">Create a passcode for this device</label>
+      <input id="newPass" type="password" placeholder="At least 8 characters" autocomplete="new-password">
+      <div class="hint">Your key is saved on this device only, encrypted with this passcode. Without the passcode it cannot be used.</div>
+    </div>
+    <div id="savedFields" style="display:none">
+      <label for="passInput">Passcode</label>
+      <input id="passInput" type="password" autocomplete="current-password">
+    </div>
     <button type="button" id="unlockBtn">Unlock Manager</button>
+    <button type="button" class="ghost" id="forgetBtn" style="display:none;padding:8px;font-size:12px">Forget this device / use a different key</button>
     <div class="msg" id="authMsg"></div>
   </div>
 
   <div id="panel">
-    <div class="counter"><span>Catalogue Limit</span><span id="bookCountText">Loading…</span></div>
+    <div class="counter"><span>Catalogue</span><span id="bookCountText">Loading…</span></div>
     <button type="button" class="ghost" id="logoutBtn" style="margin-top:8px;padding:8px;font-size:12px">Lock / sign out</button>
   </div>
 </div>
@@ -58,9 +67,9 @@ button.ghost{background:#fff;color:var(--ink);border:1px solid #b8c4d0}
     <input id="bAuthor" maxlength="120" value="Written by Subrata Shil">
     <label for="bPrice">Price (₹)</label>
     <input id="bPrice" type="number" min="1" step="1" required placeholder="e.g., 250">
-    <label for="bImage" id="imgLabel">Book Cover Photo / Thumbnail</label>
+    <label for="bImage" id="imgLabel">Book Cover Photo</label>
     <input id="bImage" type="file" accept="image/*">
-    <div class="hint" id="imgHint">Any photo works — it is resized automatically into a clean thumbnail.</div>
+    <div class="hint" id="imgHint">Any photo works — it is resized automatically.</div>
     <img id="preview" alt="Cover preview">
     <label for="bMeta">Class / Category</label>
     <input id="bMeta" maxlength="100" placeholder="e.g., Class VI · Grammar">
@@ -78,12 +87,20 @@ button.ghost{background:#fff;color:var(--ink);border:1px solid #b8c4d0}
 </div>
 
 <script>
-// ---- Fill in your GitHub repository & branch details ----
-const GITHUB_OWNER = "abhraworks";
-const GITHUB_REPO  = "blue-dot-demo";
+// ---- Settings (not secret) ----
+const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
+const GITHUB_REPO  = "YOUR_REPO_NAME";
 const BRANCH       = "main";
 const MAX_BOOKS    = 100;
-// The Access Key (GitHub fine-grained token with Contents: Read and write) is entered in the form and kept in this browser.
+// Only run on the client's own website. Example: ["bluedotpublications.in","www.bluedotpublications.in"]
+// Add "localhost" while testing. Leave [] to allow any address.
+const ALLOWED_HOSTS = [];
+// The Access Key is NOT stored in this file. It is typed in once and kept only on the client's device, encrypted.
+
+if (ALLOWED_HOSTS.length && !ALLOWED_HOSTS.includes(location.hostname)) {
+  document.body.innerHTML = "<div class='box'><h1>Not available</h1><div class='sub'>This manager only works on the official website.</div></div>";
+  throw new Error("Blocked host");
+}
 
 const $ = id => document.getElementById(id);
 let token = "", books = [], sha = null, editIndex = -1;
@@ -92,10 +109,11 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 function say(el, text, bad) { el.textContent = text; el.className = "msg " + (bad ? "err" : "ok"); }
 
 async function gh(path, opts = {}) {
-  return fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/${path}`, {
+  const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/${path}`, {
     ...opts,
     headers: {Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json"}
   });
+  return res;
 }
 const b64FromText = t => { const b = new TextEncoder().encode(t); let s = ""; b.forEach(x => s += String.fromCharCode(x)); return btoa(s); };
 const textFromB64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, "")), c => c.charCodeAt(0)));
@@ -108,13 +126,12 @@ async function loadBooks() {
   const data = await res.json();
   sha = data.sha;
   const parsed = JSON.parse(textFromB64(data.content));
-  books = (Array.isArray(parsed) ? parsed : (parsed.books || [])).slice(0, MAX_BOOKS);
+  books = Array.isArray(parsed) ? parsed : (parsed.books || []);
   render();
 }
 
 async function saveBooks(message) {
-  const capped = books.slice(0, MAX_BOOKS);
-  const body = {message, content: b64FromText(JSON.stringify({books: capped}, null, 2)), branch: BRANCH};
+  const body = {message, content: b64FromText(JSON.stringify({books}, null, 2)), branch: BRANCH};
   if (sha) body.sha = sha;
   const res = await gh("contents/data/books.json", {method: "PUT", body: JSON.stringify(body)});
   if (res.status === 409) throw new Error("The list changed elsewhere. Please refresh the page and try again.");
@@ -149,7 +166,7 @@ async function uploadImage(file, title) {
   return path;
 }
 
-async function removeImage(path) {
+async function removeImage(path) {            // best-effort cleanup of files in images/
   if (!path || !path.startsWith("images/") || path === "images/.gitkeep") return;
   try {
     const r = await gh(`contents/${path}?ref=${BRANCH}`);
@@ -164,7 +181,7 @@ function render() {
   $("saveBtn").disabled = full;
   $("saveBtn").textContent = full ? "100-Book Limit Reached — Contact to Upgrade" : (editIndex >= 0 ? "Save Changes" : "Publish Book to Website");
   $("bookList").innerHTML = books.length ? books.map((b, i) => `
-    <div class="row"><img src="${esc(b.image)}" alt=""><div class="t">${esc(b.title)}<small>₹${esc(Number(b.price).toLocaleString("en-IN"))} · ${esc(b.meta)}</small></div>
+    <div class="row"><img src="${esc(b.image)}" alt=""><div class="t">${esc(b.title)}<small>₹${esc(b.price)} · ${esc(b.meta)}</small></div>
     <button type="button" data-edit="${i}">Edit</button><button type="button" class="del" data-del="${i}">Delete</button></div>`).join("")
     : "<div class='hint'>No books yet.</div>";
 }
@@ -172,7 +189,7 @@ function render() {
 function resetForm() {
   editIndex = -1; $("bookForm").reset(); $("bAuthor").value = "Written by Subrata Shil";
   $("formTitle").textContent = "Add a new book"; $("cancelBtn").style.display = "none";
-  $("preview").style.display = "none"; $("imgHint").textContent = "Any photo works — it is resized automatically into a clean thumbnail.";
+  $("preview").style.display = "none"; $("imgHint").textContent = "Any photo works — it is resized automatically.";
   render();
 }
 
@@ -219,8 +236,8 @@ $("bookForm").addEventListener("submit", async e => {
   btn.disabled = true; btn.textContent = "Publishing…";
   try {
     const oldTitle = editing ? books[editIndex].title : null;
-    await loadBooks();
-    if (!editing && books.length >= MAX_BOOKS) throw new Error("Limit of 100 books reached. Contact us to upgrade.");
+    await loadBooks();                                    // always work from the latest list
+    if (!editing && books.length >= MAX_BOOKS) throw new Error("Limit of 100 books reached. Contact to upgrade.");
     const idx = editing ? books.findIndex(b => b.title === oldTitle) : -1;
     if (editing && idx < 0) throw new Error("That book no longer exists. Refresh the page.");
     const entry = {
@@ -240,18 +257,58 @@ $("bookForm").addEventListener("submit", async e => {
   finally { render(); }
 });
 
-async function unlock(t, remember) {
-  token = t;
-  try {
-    await loadBooks();
-    if (remember) localStorage.setItem("bd_key", t); else localStorage.removeItem("bd_key");
-    $("authBox").style.display = "none"; $("panel").style.display = "block";
-    $("formBox").style.display = $("listBox").style.display = "block";
-  } catch (err) { say($("authMsg"), err.message, true); token = ""; localStorage.removeItem("bd_key"); }
+// ---- Device-locked key storage (AES-GCM, key derived from the client's passcode) ----
+const KEY_STORE = "bd_key_enc", te = new TextEncoder(), td = new TextDecoder();
+const toB64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const fromB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function deriveKey(pass, salt) {
+  const km = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256"}, km, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
 }
-$("unlockBtn").addEventListener("click", () => { const t = $("tokenInput").value.trim(); if (t) unlock(t, $("remember").checked); });
-$("logoutBtn").addEventListener("click", () => { localStorage.removeItem("bd_key"); location.reload(); });
-const saved = localStorage.getItem("bd_key"); if (saved) unlock(saved, true);
+async function lockKey(tok, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, await deriveKey(pass, salt), te.encode(tok));
+  localStorage.setItem(KEY_STORE, JSON.stringify({s: toB64(salt), i: toB64(iv), d: toB64(ct)}));
+}
+async function openKey(pass) {
+  const o = JSON.parse(localStorage.getItem(KEY_STORE));
+  return td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: fromB64(o.i)}, await deriveKey(pass, fromB64(o.s)), fromB64(o.d)));
+}
+
+const hasSaved = !!localStorage.getItem(KEY_STORE);
+$("newKeyFields").style.display = hasSaved ? "none" : "block";
+$("savedFields").style.display = hasSaved ? "block" : "none";
+$("forgetBtn").style.display = hasSaved ? "block" : "none";
+if (!crypto.subtle) say($("authMsg"), "Please open this page using the secure https:// address.", true);
+
+async function startSession(t) {
+  token = t;
+  await loadBooks();
+  $("authBox").style.display = "none"; $("panel").style.display = "block";
+  $("formBox").style.display = $("listBox").style.display = "block";
+}
+
+$("unlockBtn").addEventListener("click", async () => {
+  const am = $("authMsg"); $("unlockBtn").disabled = true;
+  try {
+    if (hasSaved) {
+      let t;
+      try { t = await openKey($("passInput").value); }
+      catch (_) { await new Promise(r => setTimeout(r, 1200)); throw new Error("Wrong passcode."); }
+      await startSession(t);
+    } else {
+      const t = $("tokenInput").value.trim(), p = $("newPass").value;
+      if (!t) throw new Error("Please paste the Access Key.");
+      if (p.length < 8) throw new Error("Passcode must be at least 8 characters.");
+      await startSession(t);
+      await lockKey(t, p);
+    }
+  } catch (err) { token = ""; say(am, err.message, true); }
+  finally { $("unlockBtn").disabled = false; }
+});
+$("passInput").addEventListener("keydown", e => { if (e.key === "Enter") $("unlockBtn").click(); });
+$("forgetBtn").addEventListener("click", () => { if (confirm("Remove the saved key from this device?")) { localStorage.removeItem(KEY_STORE); location.reload(); } });
+$("logoutBtn").addEventListener("click", () => location.reload());
 </script>
 </body>
 </html>
